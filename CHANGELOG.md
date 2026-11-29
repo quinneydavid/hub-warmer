@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-11-29)
+- Apps stuck in a reload loop are left out of the statistics. Some apps get stuck fetching Home and every collection again and again, hundreds of times an hour. Those loads swamped the load times, hit rate and causes even though nobody was waiting. A client (account + address) with more than 120 row loads in an hour is now listed in a new Looping apps card, with its account, device, loads left out and peak per hour, so you know whose app to restart. Its further loads are not counted in load times, hit rate or causes. Setting `LOOP_LOADS_PER_HOUR` (`0` turns it off); metrics `looping_loads_total`, `looping_apps`.
+- New slow-load cause "Account refreshed": Plex re-reads an account from plex.tv (`plex.event.myplex.user.account.updated`) and drops its rows. These were counted as "Library updated" before.
 - Grafana dashboard: panels for the cache hit rate without own playback, slow and rebuilt loads by cause, the notification feed connection, and the passes started by library changes and by stopped playback. The README says how to import it.
 
 ## 0.8.0 (2026-11-14)

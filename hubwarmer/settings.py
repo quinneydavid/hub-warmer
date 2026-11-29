@@ -84,6 +84,11 @@ DEFS = {
                               "Time spent on posters after each pass. The rest stay queued for the next pass."),
     "slow_load_seconds": (float, float(C.env("SLOW_LOAD_SECONDS", "1.0")), 0.25, 30, "Slow load threshold (seconds)",
                           "Row loads longer than this are reported as slow loads, with their cause."),
+    "loop_loads_per_hour": (int, int(C.env("LOOP_LOADS_PER_HOUR", "120")), 0, 100000,
+                            "Looping app threshold (loads per hour)",
+                            "An app that loads Home or library rows more often than this within an hour is stuck "
+                            "reloading. It is listed under Looping apps, and its loads are left out of the load times, "
+                            "hit rate and causes. 0 turns this off."),
     "probe_slow_seconds": (float, C.SLOW_S, 0.1, 30, "Probe threshold (seconds)",
                            "A probe slower than this is treated as a cleared cache."),
     "history_days": (float, C.HISTORY_DAYS, 1, 90, "History (days)",

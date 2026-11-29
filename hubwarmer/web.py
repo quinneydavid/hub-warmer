@@ -167,6 +167,16 @@ def build_status(store, warmer, me):
                                        for h, t in m.get("top", [])])
                              for m in reversed(s.get("misses", [])) if m["ms"] >= S.get("slow_load_seconds") * 1000]
             out["work"] = [dict(hour=h, **w) for h, w in sorted(work.items())]
+            looping = []
+            for r in s.get("looping", {}).values():
+                week = sum(v for d, v in r["days"].items() if d >= week0)
+                if week:
+                    title, extra, _ = store.device_label(r["acct"], r["dev"])
+                    looping.append({"name": names.get(r["acct"], f"account {r['acct']}"), "device": title,
+                                    "extra": extra, "first": r["first"], "last": r["last"], "week": week,
+                                    "peak": r["peak"]})
+            out["looping"] = sorted(looping, key=lambda r: r["last"], reverse=True)
+            out["loop_threshold"] = S.get("loop_loads_per_hour")
             rows, libs = [], {}
             for hub, r in s.get("rows", {}).items():
                 title, lib, kind = describe_row(hub, warmer.sections, warmer.collections)

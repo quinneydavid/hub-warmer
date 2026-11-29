@@ -101,6 +101,8 @@ All figures in the web interface and metrics come from the Plex log:
 | Cache hit | A real request whose hubs were all `Retrieving … from the cache` |
 | Slow load | A real request longer than the slow load threshold (default 1 s) |
 | Cause of a slow load | The most recent `Expiring` event for that account before the request, or "first request from client" when the request had not been seen before. When that event is more than 15 minutes older than the request, the cause is "not rebuilt in time": a pass could have rebuilt the rows and had not, because the account was outside its usual hours or a pass ran out of time. With no event at all, the cause is "expired, no event logged" |
+| Account update | An `Expiring` event `plex.event.myplex.user.account.updated`: Plex re-read the account from plex.tv and dropped its rows. Shown as its own cause, not as a library change |
+| Looping app | A client (account + address) with more than `LOOP_LOADS_PER_HOUR` row loads in the hour up to a load. Such loads are counted under Looping apps only, not in load times, hit rate or causes |
 | Hit rate without own playback | Cache hits divided by all loads except those rebuilt because of the account's own playback, which Plex discards again within seconds |
 | Row build cost | `Computed … in N ms` |
 

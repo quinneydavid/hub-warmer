@@ -5,7 +5,7 @@ from . import __version__
 from .store import LOAD_BUCKETS_MS
 
 
-CAUSES = ("own playback", "library change", "row changed", "new app or screen", "not rewarmed", "other",
+CAUSES = ("own playback", "library change", "account update", "row changed", "new app or screen", "not rewarmed", "other",
           "not cache related")
 
 
@@ -64,6 +64,11 @@ def render(store, warmer):
         out.append("# TYPE hub_warmer_user_row_misses_total counter")
         for cause in CAUSES[:-1]:
             out.append(f'hub_warmer_user_row_misses_total{{cause="{cause}"}} {ht.get("m", {}).get(cause, 0)}')
+        m("looping_loads_total", "counter", "Row loads from apps stuck in a reload loop, left out of the user_* "
+          "statistics above.", s.get("looping_total", 0))
+        hour_ago = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - 3600))
+        m("looping_apps", "gauge", "Apps (account + device) seen reloading in a loop within the last hour.",
+          sum(1 for r in s.get("looping", {}).values() if r["last"] >= hour_ago))
         ev = warmer.events
         m("library_events_connected", "gauge", "1 while Plex's notification feed is connected.", 1 if ev.connected else 0)
         m("library_changes_total", "counter", "Library changes received from Plex since the start.", ev.changes_total)

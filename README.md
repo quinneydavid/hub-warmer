@@ -92,10 +92,14 @@ the library, and needs no configuration per user or device. It does three things
 - **Load times for real users.** Median and 95th-percentile load time, the share of loads served from cache,
   and the distribution per day and per hour.
 - **Every slow load with its cause.** Each load over the threshold is listed with the account, the screen, the
-  duration, why the cache was empty (the account was playing, the library was updated, a collection changed,
+  duration, why the cache was empty (the account was playing, the library was updated, Plex refreshed the
+  account from plex.tv, a collection changed,
   the rows were dropped earlier and no pass had rebuilt them yet) and the rows Plex had to rebuild.
 - **A hit rate that counts what can be fixed.** The cache hit rate is also shown without the loads made during
   the account's own playback, which no warming can keep cached.
+- **Apps stuck in a reload loop.** An app that loads rows more than 120 times an hour (the number is a setting)
+  is not a person browsing. It is listed under Looping apps with its account and device, so you know whose app
+  to restart, and its loads are left out of the load times, hit rate and causes.
 - **The cost of each row.** How long Plex takes to build each row, which shows the collections that slow
   every uncached load.
 - **Accounts and devices.** Each device with its own load times and tracked screens. Warming can be switched
@@ -222,7 +226,7 @@ The Overview page on a phone.
 
 ## Metrics
 
-- `/metrics` exposes Prometheus metrics with the prefix `hub_warmer_`. They include a histogram of real load times (`user_row_load_seconds`), the cache hit rate for real loads (`user_row_cache_requests_total`, `user_row_cache_hits_total`), slow loads by cause (`user_slow_loads_total`), all rebuilt loads by cause (`user_row_misses_total`), the state of Plex's notification feed (`library_events_connected`, `library_changes_total`, `library_passes_total`), stopped playback and the collection passes it started (`playback_stops_total`, `playback_passes_total`), and the warmer's own activity. Labels contain no account names.
+- `/metrics` exposes Prometheus metrics with the prefix `hub_warmer_`. They include a histogram of real load times (`user_row_load_seconds`), the cache hit rate for real loads (`user_row_cache_requests_total`, `user_row_cache_hits_total`), slow loads by cause (`user_slow_loads_total`), all rebuilt loads by cause (`user_row_misses_total`), the state of Plex's notification feed (`library_events_connected`, `library_changes_total`, `library_passes_total`), stopped playback and the collection passes it started (`playback_stops_total`, `playback_passes_total`), loads from looping apps (`looping_loads_total`, `looping_apps`), and the warmer's own activity. Labels contain no account names.
 - Plex's own hub cache hit ratio is exported as `hub_warmer_plex_hubcache_hit_ratio`. It includes the warmer's requests, so it overstates the hit rate for real loads.
 - [`grafana/hub-warmer.json`](grafana/hub-warmer.json) is a Grafana dashboard for these metrics. Import it under Dashboards > New > Import and choose the Prometheus data source that scrapes `/metrics`. It shows real load times, the cache hit rate with and without the accounts' own playback, slow and rebuilt loads by cause, the notification feed and the passes it started, and the warmer's own work.
 - `/api/status` returns the web interface's data as JSON. `/healthz` is for health checks.
@@ -286,6 +290,7 @@ Every setting on the page also has an environment variable that sets its default
 | `PLAYBACK_SETTLE_SECONDS` | `60` | After playback stops, wait until no further session has stopped for this long, at most three times as long. Also the minimum gap after the previous pass |
 | `PLAYBACK_MIN_GAP_MINUTES` | `3` | Minimum time between two passes started by playback |
 | `SLOW_LOAD_SECONDS` | `1.0` | Row loads longer than this are reported as slow loads |
+| `LOOP_LOADS_PER_HOUR` | `120` | An app (account + address) that loads rows more often than this within an hour is listed as looping and left out of the statistics. `0` turns this off |
 | `PROBE_SLOW_SECONDS` | `1.0` | Smart mode: a probe request slower than this means the rows were dropped, and a pass starts |
 | `PAUSE_ABOVE_TRANSCODES` | `0` | Skip passes while more than this many transcodes are running. `0` disables the limit |
 | `SMART_IDLE_MINUTES` | `60` | Smart mode: interval for accounts outside their usual hours |

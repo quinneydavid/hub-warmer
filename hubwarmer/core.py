@@ -4,7 +4,7 @@ Plex caches hub results per account AND per exact request (path, query, the app'
 X-Plex-Features). Library changes and the account's own playback drop those entries, and the next load
 rebuilds every row from scratch.
 """
-import concurrent.futures, datetime, io, json, os, re, threading, time
+import bisect, concurrent.futures, datetime, io, json, os, re, threading, time
 import urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
@@ -160,6 +160,8 @@ def miss_cause(event, age=0):
         return "own playback"
     if not event:
         return "row changed"
+    if "account" in event:          # plex.event.myplex.user.account.updated: Plex re-read the account from plex.tv
+        return "account update"
     return "library change"
 
 
@@ -436,6 +438,7 @@ class Warmer:
         photo_seen = {}                         # acct -> {profile json}: how its apps ask for posters
         photo_loads = []                        # real poster requests: (iso ts, ms)
         rows, hits = {}, []                     # hub -> [n, sum_ms, max_ms]; real loads: hit or rebuilt, and why
+        client_reqs = {}                        # (acct, client address) -> [when] of every real row load in the logs
         known_before = {a: set(e) for a, e in st.learned.get("accounts", {}).items()}
         last_ts = st.stats.get("loads_last_ts", "")
         act_ts = st.stats.get("activity_last_ts", "")
@@ -453,7 +456,7 @@ class Warmer:
                             known[r.group(1)] = time.time()
         st.stats["self_ips"] = {ip: t for ip, t in known.items() if t > time.time() - 14 * 86400}
         self_ips = self.S.self_ips() | set(st.stats["self_ips"])
-        for src in sources:                     # pass 2: learn
+        for src in sources:                     # pass 2: learn (hits and loads carry (client, when) for the loop check)
             own, req_ip, pending = set(), {}, {}
             real, last_exp = {}, {}             # rid -> this real request's cache result; acct -> (when, event)
             photo_pending = set()               # request ids of real poster requests
@@ -501,6 +504,9 @@ class Warmer:
                             ts = _iso(tm.group(1)) if tm else ""
                             acct = pending.pop(d.group(4))
                             r = real.pop(d.group(4), None)
+                            client = ((acct or (r or {}).get("acct")), req_ip.get(d.group(4)))
+                            if r and client[0]:
+                                client_reqs.setdefault(client, []).append(r["t"])
                             if r and ts and ts > last_ts and r["hit"] + r["miss"]:
                                 a = r["acct"] or acct
                                 if not r["miss"]:
@@ -517,15 +523,16 @@ class Warmer:
                                         why = miss_cause(le[1], r["t"] - le[0])
                                     else:
                                         why = miss_cause(None)
-                                hits.append((ts, a, why, int(d.group(5)), r["miss"], r["url"],
-                                             describe(r["url"], "", "x", self.sections)[0],
-                                             sorted(r["rows"], key=lambda x: -x[1])[:4]))
+                                hits.append(((ts, a, why, int(d.group(5)), r["miss"], r["url"],
+                                              describe(r["url"], "", "x", self.sections)[0],
+                                              sorted(r["rows"], key=lambda x: -x[1])[:4]), client, r["t"]))
                             if ts and ts > last_ts:
                                 dev = self.device_at(acct, r["t"]) if acct and r else None
-                                loads.append((ts, int(d.group(5)), acct,
-                                              ("cid:" + dev) if dev else
-                                              (st.device_for(acct, d.group(1)) if acct else "unknown"),
-                                              describe(d.group(3), "", "x", self.sections)[0]))
+                                loads.append(((ts, int(d.group(5)), acct,
+                                               ("cid:" + dev) if dev else
+                                               (st.device_for(acct, d.group(1)) if acct else "unknown"),
+                                               describe(d.group(3), "", "x", self.sections)[0]),
+                                              client, r["t"] if r else None))
                                 newest = max(newest, ts)
                         continue
                     if "HubCache: " not in line:
@@ -568,8 +575,10 @@ class Warmer:
                             dev = self.device_at(p[0], r["t"])
                             if dev:
                                 seen_dev.setdefault(p[0], {})[e] = dev
+        hits, loads, looping = self.split_looping(client_reqs, hits, loads)
         st.merge_learned(seen, self.S.get("keep_days"), self.S.get("max_requests_per_account"), drop_ips=self_ips,
                          devices=seen_dev)
+        st.note_looping(looping)
         st.note_activity(events, newest_act)
         st.note_photo_profiles(photo_seen, self.S.get("keep_days"))
         st.add_photo_loads(photo_loads)
@@ -581,6 +590,31 @@ class Warmer:
             log("WARNING: no HubCache lines in the Plex logs - turn on debug logging in Plex "
                 "(Settings > General > Enable Plex Media Server debug logging).")
         return hub_lines
+
+    def split_looping(self, client_reqs, hits, loads):
+        """An app stuck in a reload loop (it fetches Home and every collection again and again) is not a person
+        waiting: its loads would swamp the load times, hit rate and causes. A load counts as looping when its
+        client (account + address) made more than loop_loads_per_hour row loads in the hour up to it.
+        -> (hits, loads) without the looping ones, [(iso ts, acct, device key, loads in that hour)]"""
+        thr = self.S.get("loop_loads_per_hour")
+        times = {k: sorted(v) for k, v in client_reqs.items()}
+
+        def rate(client, t):
+            ts = times.get(client)
+            if not thr or not ts or t is None:
+                return 0
+            n = bisect.bisect_right(ts, t) - bisect.bisect_left(ts, t - 3600)
+            return n if n > thr else 0
+
+        keep_h = [h for h, client, t in hits if not rate(client, t)]
+        keep_l, looping = [], []
+        for ld, client, t in loads:
+            n = rate(client, t)
+            if n:
+                looping.append((ld[0], ld[2], ld[3], n))
+            else:
+                keep_l.append(ld)
+        return keep_h, keep_l, looping
 
     # ---------- smart mode ----------
     def usual_hours(self, acct):

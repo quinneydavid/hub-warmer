@@ -84,6 +84,20 @@ class Learn(unittest.TestCase):
             w.learn("tok", force=True)
         self.assertEqual(store.stats["hits_total"]["c"], {"new app or screen": 1, "own playback": 1})
 
+    def test_looping_app_is_left_out_of_the_statistics(self):
+        store = Store(tempfile.mkdtemp())
+        store.set_accounts({"1": "owner", "42": "alice"}, {"1": "100", "42": "42"})
+        with open(os.path.join(LOGDIR, "Plex Media Server.log"), "w") as f:
+            f.write(LOG.format(cid=store.client_id))     # so #c1 stays the warmer's own request
+        w = Warmer(store)
+        w.S.update({"loop_loads_per_hour": 2})          # alice's third row load within the hour counts as looping
+        with mock.patch.object(Warmer, "refresh_server_info"):
+            w.learn("tok", force=True)
+        self.assertEqual(store.stats["hits_total"]["n"], 2)
+        self.assertEqual(store.stats["loads_total"]["count"], 2)
+        (r,) = store.stats["looping"].values()
+        self.assertEqual((r["acct"], r["loads"], r["peak"]), ("42", 1, 3))
+
     def test_devices_name_requests_by_address(self):
         self.store.note_players([("42", "192.168.1.20", {"title": "Living Room", "product": "Plex for Apple TV",
                                                           "platform": "tvOS", "model": "", "cid": "abc"})])

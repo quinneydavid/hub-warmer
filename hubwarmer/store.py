@@ -262,6 +262,22 @@ class Store:
             self._prune()
             self.save()
 
+    def note_looping(self, looping):
+        """looping: [(iso ts, acct, device key, row loads by that client in the hour up to it)] - loads left out
+        of the statistics because the app was stuck reloading. Kept per account + device for the page."""
+        if not looping:
+            return
+        with self.lock:
+            rec = self.stats.setdefault("looping", {})
+            for ts, acct, dev, n in looping:
+                r = rec.setdefault(f"{acct}|{dev}", {"acct": acct, "dev": dev, "first": ts, "last": ts, "loads": 0,
+                                                     "peak": 0, "days": {}})
+                r["first"], r["last"] = min(r["first"], ts), max(r["last"], ts)
+                r["loads"] += 1
+                r["peak"] = max(r["peak"], n)
+                r["days"][ts[:10]] = r["days"].get(ts[:10], 0) + 1
+            self.stats["looping_total"] = self.stats.get("looping_total", 0) + len(looping)
+
     # ---------- posters ----------
     def note_photo_profiles(self, seen, keep_days, max_per=3):
         """seen: {acct: {profile json: times seen in this log read}} - how each account's apps ask for
@@ -388,6 +404,7 @@ class Store:
         s["loads_hourly"] = {k: v for k, v in s.get("loads_hourly", {}).items() if k >= hour}
         s["hits_hourly"] = {k: v for k, v in s.get("hits_hourly", {}).items() if k >= hour}
         s["photo_hourly"] = {k: v for k, v in s.get("photo_hourly", {}).items() if k >= hour}
+        s["looping"] = {k: v for k, v in s.get("looping", {}).items() if v["last"] >= hour}
         for k in ("loads_acct", "loads_dev", "loads_screen"):
             for who, days in list(s.get(k, {}).items()):
                 s[k][who] = {d: v for d, v in days.items() if d >= hour[:10]}

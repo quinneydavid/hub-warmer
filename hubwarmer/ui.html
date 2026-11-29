@@ -7,10 +7,10 @@
 <style>
 :root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#6b6a65;--line:#e6e3dc;--acc:#e5a00d;--ok:#2f8f5b;--warn:#c47f00;--bad:#c0392b;--bar:#e5a00d;--bar2:#f0d48a;--heat:229,160,13;
 --s0:#1c5cab;--s1:#3987e5;--s2:#86b6ef;--s3:#c3c2b7;--s4:#e88f8e;--s5:#e34948;--s6:#a32626;
---c0:#c3c2b7;--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c5:#e87ba4;--c6:#008300}
+--c0:#c3c2b7;--c1:#2a78d6;--c2:#eb6834;--c3:#1baf7a;--c4:#eda100;--c5:#e87ba4;--c6:#008300;--c7:#7656c4}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--ink:#ecebe6;--mute:#9b9a94;--line:#2e2d2a;--bar2:#5a4a20;
 --s0:#86b6ef;--s1:#3987e5;--s2:#1c5cab;--s3:#52514e;--s4:#a83a3a;--s5:#e66767;--s6:#f4b0b0;
---c0:#52514e;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--c6:#008300}}
+--c0:#52514e;--c1:#3987e5;--c2:#d95926;--c3:#199e70;--c4:#c98500;--c5:#d55181;--c6:#008300;--c7:#9a7ee0}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card);flex-wrap:wrap}
 header h1{font-size:17px;margin:0;font-weight:650}header .sp{flex:1}
@@ -100,9 +100,9 @@ async function setAddress(){
 
 // ---------- charts ----------
 const SPEED = ["0.25 s or less", "0.25–0.5 s", "0.5–1 s", "1–2 s", "2–5 s", "5–10 s", "over 10 s"], SPEEDC = [0,1,2,3,4,5,6].map(i => `var(--s${i})`);
-const CAUSES = ["own playback", "library change", "row changed", "new app or screen", "not rewarmed", "not cache related", "other"];
-const CAUSEN = {"own playback": "Account was playing", "library change": "Library updated", "row changed": "Collection changed", "new app or screen": "First request from client", "not rewarmed": "Not rebuilt in time", "other": "Expired, no event logged", "not cache related": "Cached, still slow"};
-const CAUSEC = [1,2,3,4,5,6,0].map(i => `var(--c${i})`), cname = c => CAUSEN[c] || c;
+const CAUSES = ["own playback", "library change", "account update", "row changed", "new app or screen", "not rewarmed", "not cache related", "other"];
+const CAUSEN = {"own playback": "Account was playing", "library change": "Library updated", "account update": "Account refreshed", "row changed": "Collection changed", "new app or screen": "First request from client", "not rewarmed": "Not rebuilt in time", "other": "Expired, no event logged", "not cache related": "Cached, still slow"};
+const CAUSEC = [1,2,7,3,4,5,6,0].map(i => `var(--c${i})`), cname = c => CAUSEN[c] || c;
 const REASON = {"watching now (warms when playback ends)": "Playing – resumes when playback ends", "watching now (other devices kept warm)": "Playing – other devices kept warm", "playback just ended": "Playback ended", "active recently": "Active recently", "usual hours": "Usual hours", "out of hours (idle refresh)": "Idle – refresh due", "out of hours (waiting)": "Idle", "out of hours (home only)": "Idle – Home only", "always": "Every pass", "off": "Disabled", "all devices off": "All devices disabled"};
 const reason = r => REASON[r] || r;
 const legend = (names, colors) => `<div class="lg">${names.map((n, i) => `<span><i style="background:${colors[i]}"></i>${esc(n)}</span>`).join("")}</div>`;
@@ -187,14 +187,14 @@ function overview(d){
   h += `<div class="card"><h2>Hourly load times</h2><p class="sub">Loads per hour over the last 48 hours, by time band.</p>${hourlyChart(d.loads.hourly)}${legend(SPEED, SPEEDC)}</div>`;
   h += screensCard(d);
   h += postersCard(d);
-  if (owner) h += slowLoads(d) + rowCosts(d) + (d.work && d.work.length ? `<div class="card"><h2>Warmer activity</h2><p class="sub">Requests replayed per hour over the last 48 hours.</p>${workChart(d.work)}${legend(["Already cached", "Rebuilt"], ["var(--c0)", "var(--c2)"])}</div>` : "");
+  if (owner) h += loopingApps(d) + slowLoads(d) + rowCosts(d) + (d.work && d.work.length ? `<div class="card"><h2>Warmer activity</h2><p class="sub">Requests replayed per hour over the last 48 hours.</p>${workChart(d.work)}${legend(["Already cached", "Rebuilt"], ["var(--c0)", "var(--c2)"])}</div>` : "");
   if (owner && d.runs && d.runs.length) h += `<div class="card"><h2>Recent passes</h2>
     <table><tr><th>Time</th><th>Started by</th><th class="n">Accounts</th><th class="n">Requests</th><th class="n">Rebuilt</th><th class="n">Rebuild time</th><th class="n">Duration</th></tr>
     ${d.runs.slice(-15).reverse().map(r => `<tr><td>${ago(r.ts)}</td><td>${RUNKIND[r.kind] || "Schedule"}</td><td class="n">${r.accounts ?? "–"}</td><td class="n">${r.n}</td><td class="n">${r.cold}</td><td class="n">${dur(r.cold_s)}</td><td class="n">${dur(r.took)}</td></tr>`).join("")}</table></div>`;
   return h;
 }
 
-const causeText = {"own playback": "The account's own playback invalidated its rows shortly before the request.", "library change": "Items were added, changed or removed shortly before the request.", "row changed": "A collection was edited, or a smart collection was due for re-evaluation.", "new app or screen": "This client or screen had not been seen before. It is tracked from now on.", "not rewarmed": "The rows were dropped more than 15 minutes before the request and no pass had rebuilt them yet: the account was outside its usual hours, or a pass ran out of time.", "other": "The rows were not in the cache, and the Plex log shows no event that dropped them.", "not cache related": "All rows came from the cache. The request waited on something else, such as an identical request already building the same rows, or server load."};
+const causeText = {"account update": "Plex re-read the account from plex.tv (sharing, managed users, sign-in) and dropped its rows.", "own playback": "The account's own playback invalidated its rows shortly before the request.", "library change": "Items were added, changed or removed shortly before the request.", "row changed": "A collection was edited, or a smart collection was due for re-evaluation.", "new app or screen": "This client or screen had not been seen before. It is tracked from now on.", "not rewarmed": "The rows were dropped more than 15 minutes before the request and no pass had rebuilt them yet: the account was outside its usual hours, or a pass ran out of time.", "other": "The rows were not in the cache, and the Plex log shows no event that dropped them.", "not cache related": "All rows came from the cache. The request waited on something else, such as an identical request already building the same rows, or server load."};
 const RUNKIND = {"library": "Library change", "playback": "Playback stopped", "after playback": "Own playback ended"};
 function libEvents(e){
   if (!e || !e.enabled) return "";
@@ -217,6 +217,13 @@ function slowLoads(d){
   h += `<table><tr><th>Cause</th><th class="n">Loads</th><th class="n">Total</th><th class="n">Average</th><th>Description</th></tr>${c.map(([k, v]) => `<tr><td style="white-space:nowrap"><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${CAUSEC[CAUSES.indexOf(k)] || "var(--c0)"};margin-right:6px"></i>${esc(cname(k))}</td><td class="n">${v}</td><td class="n">${dur((w.waits[k] || 0) / 1000)}</td><td class="n">${ms(Math.round((w.waits[k] || 0) / v))}</td><td class="muted">${esc(causeText[k] || "")}</td></tr>`).join("")}</table>`;
   if (d.misses && d.misses.length) h += `<h3>Most recent</h3><table><tr><th>Time</th><th>Account</th><th>Screen</th><th class="n">Duration</th><th>Cause</th><th>Rebuilt rows</th></tr>${d.misses.slice(0, 15).map(m => `<tr><td style="white-space:nowrap">${esc(m.ts.replace("T", " ").slice(5, 16))}</td><td style="white-space:nowrap">${esc(m.name)}</td><td style="white-space:nowrap">${esc(m.what)}</td><td class="n">${ms(m.ms)}</td><td style="white-space:nowrap">${esc(cname(m.why))}</td><td class="why">${m.rows ? `${m.rows}${m.top && m.top.length ? " – " + m.top.map(t => `${esc(t[0])} (${ms(t[1])})`).join(", ") + (m.rows > m.top.length ? ", …" : "") : ""}` : "none"}</td></tr>`).join("")}</table>`;
   return h + `</div>`;
+}
+function loopingApps(d){
+  if (!d.looping || !d.looping.length) return "";
+  const t = s => esc(s.replace("T", " ").slice(5, 16));
+  return `<div class="card"><h2>Looping apps</h2><p class="sub">Apps that loaded rows more than ${d.loop_threshold} times in an hour in the last 7 days: stuck reloading, not a person browsing. Their loads are left out of the load times, hit rate and causes on this page. Restarting the app usually stops it. The threshold is set under Settings.</p>
+    <table><tr><th>Account</th><th>Device</th><th class="n">Loads left out (7 days)</th><th class="n">Peak per hour</th><th>First</th><th>Last</th></tr>
+    ${d.looping.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.device)}${r.extra ? `<div class="muted">${esc(r.extra)}</div>` : ""}</td><td class="n">${r.week}</td><td class="n">${r.peak}</td><td style="white-space:nowrap">${t(r.first)}</td><td style="white-space:nowrap">${t(r.last)}</td></tr>`).join("")}</table></div>`;
 }
 function rowCosts(d){
   const r = d.rows;

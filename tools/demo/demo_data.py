@@ -188,6 +188,9 @@ def history(now, seed=11):
             t += rng.uniform(4, 70)
             if t < now - 240:
                 load(t, acct, dev, screen)
+    roku = by_name["guest-tv"]["devices"][0]                          # two days ago the Roku app got stuck reloading
+    for i in range(180):
+        load(day0 - 2 * 86400 + 20.5 * 3600 + i * 15, by_name["guest-tv"], roku, "home-movies")
     blocks.append((now - 230, [f"{_stamp(now - 230)}HubCache: 412 hubs cached, 91.3% hit ratio."]))
     return "\n".join(line for _, lines in sorted(blocks, key=lambda b: b[0]) for line in lines) + "\n"
 

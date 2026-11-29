@@ -259,6 +259,7 @@ class MissCauses(unittest.TestCase):
         self.assertEqual(miss_cause("playbackStarted"), "own playback")
         self.assertEqual(miss_cause(""), "row changed")
         self.assertEqual(miss_cause("library.changed"), "library change")
+        self.assertEqual(miss_cause("plex.event.myplex.user.account.updated"), "account update")
         self.assertEqual(miss_cause("library.changed", age=1800), "not rewarmed")
         self.assertEqual(miss_cause("library.changed", age=600), "library change")
 
